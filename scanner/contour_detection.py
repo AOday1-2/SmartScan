@@ -1,234 +1,99 @@
-
+"""Scale-aware multi-mask document detection with geometric scoring."""
 import cv2
 import numpy as np
+from dataclasses import dataclass
 
+@dataclass
+class Detection:
+    corners: np.ndarray | None
+    score: float = 0.0
+    method: str = "none"
 
 def order_points(points):
+    """Return four cyclic, clockwise corners, starting near the top-left.
+    Orientation of text is separate from the geometric ordering.
     """
-    Order four points:
-    Top-left, Top-right, Bottom-right, Bottom-left.
-    """
+    p = np.asarray(points, np.float32).reshape(4, 2)
+    if not np.isfinite(p).all() or len(np.unique(p, axis=0)) != 4:
+        raise ValueError("Four distinct finite corners are required.")
+    center = p.mean(axis=0)
+    p = p[np.argsort(np.arctan2(p[:, 1]-center[1], p[:, 0]-center[0]))]
+    p = np.roll(p, -int(np.argmin(p.sum(axis=1))), axis=0)
+    if not cv2.isContourConvex(p) or cv2.contourArea(p) < 4:
+        raise ValueError("Corners must form a convex quadrilateral.")
+    return p.astype(np.float32)
 
-    points = np.asarray(
-        points,
-        dtype=np.float32
-    ).reshape(4, 2)
+def _score(q, contour, edge_distance, shape):
+    h, w = shape
+    area = cv2.contourArea(q)
+    area_ratio = area / (h*w)
+    if area_ratio > .985: return -1
+    vec = np.roll(q, -1, axis=0) - q
+    lengths = np.linalg.norm(vec, axis=1)
+    if lengths.min() < max(6, min(h,w)*.025): return -1
+    cosines = np.abs(np.sum(vec*np.roll(vec,1,axis=0), axis=1) /
+                     (lengths*np.roll(lengths,1)+1e-6))
+    if cosines.max() > .96: return -1
+    rectangularity = 1-float(cosines.mean())
+    fit = min(area, cv2.contourArea(contour))/max(area, cv2.contourArea(contour),1)
+    samples = np.concatenate([a+(b-a)*np.linspace(0,1,40)[:,None]
+                             for a,b in zip(q,np.roll(q,-1,axis=0))])
+    x = np.clip(np.rint(samples[:,0]).astype(int),0,w-1)
+    y = np.clip(np.rint(samples[:,1]).astype(int),0,h-1)
+    support = float(np.mean(edge_distance[y,x] <= max(3,min(h,w)*.008)))
+    border = np.mean((q[:,0]<3)|(q[:,0]>w-4)|(q[:,1]<3)|(q[:,1]>h-4))
+    return float(.42*np.sqrt(area_ratio)+.30*support+.14*rectangularity+.14*fit-.25*border)
 
-    # Sort points by their vertical coordinates.
-    y_sorted = points[np.argsort(points[:, 1])]
+def detect_document(edges_image, gray_image=None, min_area_ratio=.03, epsilon_factor=.02):
+    if edges_image is None or edges_image.ndim != 2 or edges_image.dtype != np.uint8:
+        raise ValueError("Expected uint8 edge map.")
+    if not 0 < min_area_ratio < 1 or not 0 < epsilon_factor <= .1:
+        raise ValueError("Invalid detection parameters.")
+    h,w = edges_image.shape
+    if gray_image is not None and gray_image.shape != edges_image.shape:
+        raise ValueError("Grayscale and edge maps must have equal dimensions.")
+    masks = [("Canny", edges_image)]
+    for k in (3,5,9):
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT,(k,k))
+        masks.append((f"Closing {k}×{k}",cv2.morphologyEx(edges_image,cv2.MORPH_CLOSE,kernel,iterations=2)))
+    if gray_image is not None:
+        smooth = cv2.GaussianBlur(gray_image,(5,5),0)
+        _, otsu = cv2.threshold(smooth,0,255,cv2.THRESH_BINARY+cv2.THRESH_OTSU)
+        block = max(3, min(51, (min(h,w)//8)|1))
+        adaptive = cv2.adaptiveThreshold(smooth,255,cv2.ADAPTIVE_THRESH_GAUSSIAN_C,cv2.THRESH_BINARY,block,7)
+        for name, mask in (("Otsu",otsu),("Adaptive",adaptive)):
+            for inverted in (False,True):
+                a = cv2.bitwise_not(mask) if inverted else mask
+                a = cv2.morphologyEx(a,cv2.MORPH_CLOSE,np.ones((5,5),np.uint8))
+                masks.append((name+(" inverse" if inverted else ""),a))
+    distances = cv2.distanceTransform(cv2.bitwise_not(edges_image),cv2.DIST_L2,3)
+    factors = sorted(set([epsilon_factor,.01,.015,.02,.03,.04]))
+    best = Detection(None)
+    for method,mask in masks:
+        contours,_ = cv2.findContours(mask,cv2.RETR_LIST,cv2.CHAIN_APPROX_SIMPLE)
+        for c in sorted(contours,key=cv2.contourArea,reverse=True)[:35]:
+            if cv2.contourArea(c) < h*w*min_area_ratio: break
+            for factor in factors:
+                poly = cv2.approxPolyDP(c,factor*cv2.arcLength(c,True),True)
+                if len(poly)!=4 or not cv2.isContourConvex(poly): continue
+                try: q = order_points(poly)
+                except ValueError: continue
+                if cv2.contourArea(q)<h*w*min_area_ratio: continue
+                score = _score(q,c,distances,(h,w))
+                if score > best.score: best=Detection(q,score,method)
+    # A heuristic score, NOT a calibrated probability.
+    return best if best.score>=.36 else Detection(None,best.score,best.method)
 
-    top_points = y_sorted[:2]
-    bottom_points = y_sorted[2:]
+def detect_document_contour(edges_image,min_area_ratio=.03,epsilon_factor=.02,gray_image=None):
+    return detect_document(edges_image,gray_image,min_area_ratio,epsilon_factor).corners
 
-    # Sort top points by horizontal coordinate.
-    top_points = top_points[np.argsort(top_points[:, 0])]
-
-    # Sort bottom points by horizontal coordinate.
-    bottom_points = bottom_points[np.argsort(bottom_points[:, 0])]
-
-    top_left = top_points[0]
-    top_right = top_points[1]
-
-    bottom_left = bottom_points[0]
-    bottom_right = bottom_points[1]
-
-    return np.array(
-        [
-            top_left,
-            top_right,
-            bottom_right,
-            bottom_left
-        ],
-        dtype=np.float32
-    )
-
-
-def detect_document_contour(
-    edges_image,
-    min_area_ratio=0.10,
-    epsilon_factor=0.02
-):
-    """
-    Detect a suitable four-corner document boundary.
-
-    Steps:
-        1. Validate input.
-        2. Apply morphological closing.
-        3. Find contours.
-        4. Sort contours by area.
-        5. Approximate contours into polygons.
-        6. Validate four-corner geometry.
-        7. Return ordered document corners.
-    """
-
-    if edges_image is None:
-        raise ValueError("Edge image cannot be empty.")
-
-    if len(edges_image.shape) != 2:
-        raise ValueError("Input must be a grayscale edge image.")
-
-    if not 0 < min_area_ratio < 1:
-        raise ValueError(
-            "Minimum area ratio must be between 0 and 1."
-        )
-
-    if epsilon_factor <= 0:
-        raise ValueError(
-            "Approximation factor must be positive."
-        )
-
-    height, width = edges_image.shape[:2]
-
-    image_area = height * width
-
-    minimum_area = image_area * min_area_ratio
-
-    # ---------------------------------------
-    # STEP 1: MORPHOLOGICAL CLOSING
-    # ---------------------------------------
-
-    kernel = cv2.getStructuringElement(
-        cv2.MORPH_RECT,
-        (5, 5)
-    )
-
-    closed_edges = cv2.morphologyEx(
-        edges_image,
-        cv2.MORPH_CLOSE,
-        kernel,
-        iterations=2
-    )
-
-    # ---------------------------------------
-    # STEP 2: FIND CONTOURS
-    # ---------------------------------------
-
-    contours, _ = cv2.findContours(
-        closed_edges,
-        cv2.RETR_LIST,
-        cv2.CHAIN_APPROX_SIMPLE
-    )
-
-    contours = sorted(
-        contours,
-        key=cv2.contourArea,
-        reverse=True
-    )
-
-    # ---------------------------------------
-    # STEP 3: APPROXIMATION FACTORS
-    # ---------------------------------------
-
-    factors = list(dict.fromkeys([
-        epsilon_factor,
-        0.015,
-        0.02,
-        0.03,
-        0.04
-    ]))
-
-    # ---------------------------------------
-    # STEP 4: EXAMINE CONTOURS
-    # ---------------------------------------
-
-    for contour in contours:
-
-        area = cv2.contourArea(contour)
-
-        if area < minimum_area:
-            continue
-
-        perimeter = cv2.arcLength(
-            contour,
-            True
-        )
-
-        for factor in factors:
-
-            approximation = cv2.approxPolyDP(
-                contour,
-                factor * perimeter,
-                True
-            )
-
-            # Document must have four corners.
-            if len(approximation) != 4:
-                continue
-
-            # Quadrilateral must be convex.
-            if not cv2.isContourConvex(approximation):
-                continue
-
-            corners = order_points(
-                approximation.reshape(4, 2)
-            )
-
-            # -----------------------------------
-            # STEP 5: GEOMETRIC VALIDATION
-            # -----------------------------------
-
-            edges = []
-
-            for i in range(4):
-
-                current = corners[i]
-
-                following = corners[(i + 1) % 4]
-
-                length = np.linalg.norm(
-                    following - current
-                )
-
-                edges.append(length)
-
-            # Reject extremely small sides.
-            if min(edges) < 10:
-                continue
-
-            # Reject degenerate quadrilaterals.
-            if abs(cv2.contourArea(
-                corners.astype(np.float32)
-            )) < minimum_area:
-                continue
-
-            # Return detected document corners.
-            return corners
-
-    return None
-
-
-def draw_document_contour(image_bgr, corners):
-    """
-    Draw detected document boundary and corner points.
-    """
-
-    if image_bgr is None:
-        raise ValueError("Input image cannot be empty.")
-
-    output = image_bgr.copy()
-
+def draw_document_contour(image_bgr,corners):
+    out=image_bgr.copy()
     if corners is not None:
-
-        polygon = corners.astype(
-            np.int32
-        ).reshape(-1, 1, 2)
-
-        cv2.polylines(
-            output,
-            [polygon],
-            True,
-            (0, 255, 0),
-            5
-        )
-
-        for point in corners.astype(np.int32):
-
-            cv2.circle(
-                output,
-                tuple(point),
-                10,
-                (0, 0, 255),
-                -1
-            )
-
-    return output
+        q=np.rint(corners).astype(np.int32)
+        thickness=max(2, round(min(out.shape[:2])/250))
+        cv2.polylines(out,[q],True,(50,220,120),thickness)
+        for i,p in enumerate(q):
+            cv2.circle(out,tuple(p),thickness*3,(0,105,255),-1)
+            cv2.putText(out,str(i+1),tuple(p+np.array([8, -8])),cv2.FONT_HERSHEY_SIMPLEX,.8,(0,105,255),2)
+    return out

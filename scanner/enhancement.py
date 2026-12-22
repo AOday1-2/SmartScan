@@ -132,21 +132,14 @@ def remove_shadows(
         kernel_size
     )
 
-    # Remove uneven illumination.
-    corrected = cv2.divide(
-        gray,
-        background,
-        scale=255
-    )
-
-    # Normalize intensity values.
-    corrected = cv2.normalize(
-        corrected,
-        None,
-        0,
-        255,
-        cv2.NORM_MINMAX
-    )
+    # Estimate illumination without dividing by zero. Keep a uniform
+    # bright page bright instead of min-max stretching it to black.
+    background = np.maximum(background, 1)
+    corrected = cv2.divide(gray, background, scale=255)
+    if np.ptp(corrected) > 8:
+        lo, hi = np.percentile(corrected, [1, 99])
+        if hi - lo > 8:
+            corrected = np.clip((corrected.astype(np.float32)-lo)*255/(hi-lo),0,255).astype(np.uint8)
 
     return corrected
 
@@ -172,6 +165,25 @@ def enhance_document(
     Returns:
         Enhanced grayscale image.
     """
+
+    if method == "Original Color":
+        return image.copy()
+
+    if method == "Enhanced Color":
+        if image.ndim == 2:
+            return apply_clahe(image, clip_limit, tile_grid_size)
+        lab = cv2.cvtColor(image, cv2.COLOR_BGR2LAB)
+        lab[:,:,0] = apply_clahe(lab[:,:,0], clip_limit, tile_grid_size)
+        return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+
+    if method == "Auto Enhance":
+        gray = _to_grayscale(image)
+        # Estimate spatial lighting variation using a coarse grid of means.
+        coarse = cv2.resize(gray, (6,6), interpolation=cv2.INTER_AREA)
+        if np.ptp(coarse) > 35:
+            gray = remove_shadows(gray, shadow_kernel)
+        gray = apply_clahe(gray, clip_limit, tile_grid_size)
+        return apply_adaptive_threshold(gray, block_size, constant)
 
     if method == "Original Grayscale":
 

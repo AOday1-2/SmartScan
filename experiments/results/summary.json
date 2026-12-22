@@ -1,0 +1,24 @@
+{
+  "dataset": "test_images",
+  "success_iou_threshold": 0.8,
+  "timing": "median of three detection runs per image; excludes enhancement/UI",
+  "python": "3.12.16",
+  "opencv": "4.14.0",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "summary": {
+    "Baseline": {
+      "n": 30,
+      "success_rate": 90.0,
+      "mean_iou": 0.8971216666666667,
+      "mean_ms": 3.8063666666666665,
+      "median_ms": 3.463
+    },
+    "Improved": {
+      "n": 30,
+      "success_rate": 100.0,
+      "mean_iou": 0.9936823333333333,
+      "mean_ms": 74.75409999999998,
+      "median_ms": 70.243
+    }
+  }
+}

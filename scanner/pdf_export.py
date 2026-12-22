@@ -55,7 +55,8 @@ def prepare_image(image):
 def generate_pdf(
     images,
     page_size=A4,
-    margin=25
+    margin=25,
+    auto_orientation=False
 ):
     """
     Generate a multi-page PDF from scanned images.
@@ -93,6 +94,12 @@ def generate_pdf(
     for index, image in enumerate(images):
 
         pil_image = prepare_image(image)
+        page_width, page_height = page_size
+        if auto_orientation and pil_image.width > pil_image.height:
+            page_width, page_height = max(page_size), min(page_size)
+        pdf.setPageSize((page_width,page_height))
+        available_width=page_width-2*margin
+        available_height=page_height-2*margin
 
         image_buffer = io.BytesIO()
 

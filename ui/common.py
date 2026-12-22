@@ -50,6 +50,7 @@ def png(img):
 
 def invalidate():
     st.session_state.pop("pdf_bytes",None)
+    st.session_state.pop("zip_bytes",None)
 
 def language_selector(key):
     label={"eng":"English","chi_sim":"Simplified Chinese","chi_tra":"Traditional Chinese","ara":"Arabic"}

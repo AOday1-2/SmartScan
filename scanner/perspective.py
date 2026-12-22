@@ -38,19 +38,19 @@ def four_point_transform(image, corners):
     width_top = np.linalg.norm(top_right - top_left)
     width_bottom = np.linalg.norm(bottom_right - bottom_left)
 
-    max_width = int(max(width_top, width_bottom))
+    max_width = int(np.ceil(max(width_top, width_bottom))) + 1
 
     # Calculate the height of the new document.
     height_right = np.linalg.norm(bottom_right - top_right)
     height_left = np.linalg.norm(bottom_left - top_left)
 
-    max_height = int(max(height_right, height_left))
+    max_height = int(np.ceil(max(height_right, height_left))) + 1
 
     if max_width < 2 or max_height < 2:
         raise ValueError("Detected document dimensions are invalid.")
 
     # Prevent unexpectedly huge output images.
-    if max_width * max_height > 40_000_000:
+    if max_width * max_height > 100_000_000:
         raise ValueError("Detected document is too large to transform safely.")
 
     # Define destination rectangle.

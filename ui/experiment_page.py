@@ -8,7 +8,16 @@ from experiments.evaluation import evaluate
 ROOT=Path(__file__).resolve().parents[1]
 def render():
     st.subheader("Experiment results")
+    st.caption("Baseline vs 2.0 benchmark retained for reproducibility; 3.1 repeats detection across three image sizes.")
     st.caption("The bundled 30 images are synthetic, with known corner coordinates. They are not evidence of real-camera performance.")
+    latest=ROOT/"experiments/results/quality_3_1_summary.json"
+    if latest.exists():
+        results=json.loads(latest.read_text())
+        st.markdown("**3.1 resolution validation**")
+        rows=[{"Size":f"{900*int(k)} × {720*int(k)}","Detections":f"{v['success']}/{v['count']}","Mean IoU":round(v["mean_iou"],4),"Median ms":round(v["median_ms"],2)} for k,v in results.items()]
+        st.dataframe(pd.DataFrame(rows),hide_index=True,width="stretch")
+        st.caption("Larger images are upscaled versions of the same 30 synthetic document photos, not new camera captures.")
+        st.download_button("Download 3.1 resolution CSV",(latest.parent/"quality_3_1.csv").read_bytes(),"SmartScan_3_1_quality.csv","text/csv")
     if st.button("Run paired benchmark",type="primary",width="stretch"):
         try:
             with st.spinner("Testing baseline and improved detectors…"),TemporaryDirectory() as tmp:

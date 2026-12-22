@@ -1,53 +1,66 @@
-# SmartScan 2.0
-An individual Computer Vision assignment: a mobile-friendly browser scanner built in Python using Streamlit, OpenCV, NumPy, Pillow, ReportLab and pypdf. Upgrade of the original SmartScan project.
+# SmartScan 3.1 — full-resolution batch document scanner
 
-## Install and run (Windows)
-Extract the ZIP, open PowerShell inside the extracted SmartScan_2.0 directory:
+Upgrade of the original Python/OpenCV/Streamlit academic project. It retains the original algorithm laboratory, previous experiments, regular PDF and local OCR features, and adds a new local JavaScript canvas editor, rear-camera workflow, and page workspace. No JavaScript build or CDN is needed.
 
+## Quick start (Windows)
+Extract the archive, open PowerShell in the SmartScan_3.1 folder:
 ```powershell
 py -m venv venv
 .\venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
+If PowerShell blocks activation:
+```powershell
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m streamlit run app.py
+```
+Use Python 3.11 or 3.12. On macOS/Linux use python3 and source venv/bin/activate. The app runs at http://localhost:8501.
 
-If PowerShell blocks activation, use the environment directly:
-` .\venv\Scripts\python.exe -m streamlit run app.py ` after installing requirements with the same executable. Python 3.11–3.12 recommended. On Linux/macOS use `python3 -m venv venv` and `source venv/bin/activate`.
-
-## Mobile interface
-This is a responsive web application (not an Android APK or iOS native app). On the phone, open the app in a browser. To test on the same trusted Wi-Fi network:
+## Mobile & camera
+For local trusted Wi-Fi:
 ```powershell
 python -m streamlit run app.py --server.address 0.0.0.0
 ipconfig
 ```
-Open http://YOUR-PC-IP:8501 on the phone. Allow the Python/Streamlit process through Windows Firewall only for a trusted private network if necessary. Local HTTP may block browser camera permissions: use Upload and select a phone camera photo, or deploy behind HTTPS for direct camera access. Do not expose the local server publicly; it has no access-control layer. The computer running Streamlit must remain on.
+Open http://YOUR-PC-IP:8501 on a phone. Permit the firewall only on trusted private networks, not the public internet. Streamlit does not provide access control here. The computer must stay on.
 
-## Usage
-- Scan: upload/camera/sample, inspect the proposed polygon, optionally adjust four corners using percentage sliders, choose paper ratio, rotate, select enhancement and download or add the page.
-- Computer Vision Lab: inspect preprocessing and adjust Canny/morphology parameters.
-- My Scans: reorder, rotate, remove, export A4/Letter PDFs or searchable PDF, clear with confirmation.
-- Experiments: rerun baseline/improved comparison, inspect and download actual results.
-- Documents remain in session memory; restarting the server/session may lose them. Export before leaving. Caches are bounded but keep recent inputs in server memory; run locally for sensitive scans.
+For best camera quality, choose **Camera → Take high-resolution photo**. This opens the native file/camera picker with rear-camera preference (the browser/OS decides whether to honor it). It adds the original encoded photo on confirmation, without browser canvas resampling or JPEG re-encoding. A phone's own Camera app followed by multi-image Upload is another reliable way to use the original photographs. The camera page also supports a live rear-camera preference, requests the maximum available stream dimensions, attempts ImageCapture.takePhoto with maximum photo dimensions where supported, and falls back to PNG at the negotiated video size. Actual resolution depends on the camera/OS/browser; no app can guarantee maximum hardware resolution. Live camera requires HTTPS or localhost and browser permission; HTTP LAN use may need the native upload option. Do not disable browser security settings. HEIC/HEIF can be decoded at original resolution using the included pillow-heif dependency. Browser support for HEIC preview varies; if it cannot render the preview, confirm to decode it in the server workspace or use JPEG/PNG instead.
 
-## OCR (optional)
-Install the Tesseract command-line engine separately; it is not a Python dependency. See https://github.com/tesseract-ocr/tesseract . On Windows, install a distribution linked from the Tesseract project and add its installation directory to PATH, or set `$env:TESSERACT_CMD="C:\Program Files\Tesseract-OCR\tesseract.exe"`. Install language data such as eng, chi_sim, chi_tra or ara as needed; the UI lists only installed languages. Check with `tesseract --list-langs`. OCR runs locally and uses no external service. English was tested; other languages depend on installed data and were not tested. Searchable PDF uses Tesseract's invisible text layer; page dimensions are determined from 300 DPI image dimensions, not A4/Letter settings.
+Preview shows capture dimensions and a heuristic blur warning; confirm to add, or retake. The app additionally checks image brightness, contrast and blur before processing. Blur warnings are advisory and can misclassify low-texture blank paper. Missing information due to focus/motion blur cannot be recovered by sharpening.
 
-## Experiments and tests
+## Workflow
+1. Upload multiple JPG/JPEG/PNG/WebP/HEIC/HEIF images, add samples, or capture consecutive photos. Press Add selected photos to import them.
+2. Tap a thumbnail. Drag its handle onto another thumbnail to reorder, or use Move left/right. Previous/Next also work.
+3. Adjust four corners by mouse/touch, or drag any boundary segment/square to translate an edge. The area outside is dimmed; the magnifier is based on the high-quality editing preview. Release to commit; Confirm crop is also available. The editor retains its canvas while the server acknowledges changes, and the four manually ordered points are used directly for the warp. Crossed or degenerate polygons are rejected.
+4. Use Reset boundary (automatic suggestion), Use full image, Rotate editor 90°, or Detect boundary again. Fullscreen is conditional on browser/iframe support. Exit fullscreen returns to the app.
+5. Automatic enhancement retains significant colors (e.g., stamps and highlights) and uses grayscale for near-monochrome images. Select enhancement mode, brightness, contrast, sharpness, denoising and rotation. Apply and process one page, or save settings for batch, then Process all pages. Each page retains its own settings. Editing a crop/settings marks its output stale until reprocessed. Errors are isolated to each page.
+6. Compare corrected and enhanced previews. Original appearance restores neutral color settings; Reset enhancements restores defaults. Download untouched original is available under Replace or remove page. Originals are never overwritten. Use Replace or Delete per page.
+7. My Scans: select pages, generate PDF or PNG ZIP in order. High quality uses lossless PDF image embedding; Compressed uses explicit JPEG compression at up to 150 DPI. Original dimensions uses the crop's pixel dimensions at 300 DPI without margins; A4 and Letter fit the image without resampling in high quality. Download individual full-resolution PNGs.
+8. Optional OCR: extract text from a single page or create searchable PDFs. Searchable PDFs use Tesseract's native page sizing at 300 DPI; regular image PDF paper/compression settings don't apply to searchable output.
+
+## Quality & architecture
+- scanner/quality.py: EXIF orientation, blur checks, higher-resolution detection preview with contrast retry, accepted normalized quadrilateral → original image pixel coordinates, full-resolution homography, local illumination estimate, edge-preserving denoising, tone/sharpness options, optional OCR text orientation.
+- scanner/session.py: raw encoded originals, independent page settings, normalized corners, signatures to avoid redundant processing, full-resolution lossless output bytes, page ordering.
+- scanner/exports.py: lossless PDF / explicit compression and ordered PNG archives.
+- ui/components/frontend: self-contained Streamlit v1 canvas, pointer events (mouse/touch), magnifier, camera capture and thumbnail drag reorder. Editing previews are JPEG for speed; the original source remains unmodified.
+- Existing scanner modules, OCR, experiment scripts and sample images remain.
+- 80 megapixel cap per uploaded photo, 100 MB per uploaded file, 100 megapixel warp limit. Very large batches consume server memory. Export before closing or restarting; state is not persistent across browser sessions.
+- Original color is exactly preserved after geometric correction with neutral brightness/contrast/sharpness/denoise; the other modes intentionally change pixels. Perspective correction cannot perfectly infer paper aspect or recover missing/occluded detail.
+
+## OCR and orientation
+Install Tesseract separately (https://github.com/tesseract-ocr/tesseract). Windows: add the installation directory to PATH or set `$env:TESSERACT_CMD="C:\Program Files\Tesseract-OCR\tesseract.exe"`. Check `tesseract --list-langs`. Install eng, osd and additional language packs as needed. EXIF orientation always applies; optional text orientation only rotates when OSD reports a sufficiently confident result. Blank, handwritten or low-text documents may need manual rotation. English OCR tested; other language recognition requires installed packs and verification.
+
+## Tests and experimental data
 ```powershell
-python -m experiments.generate_dataset
-python -m experiments.evaluation
 python -m unittest discover -s tests -v
+python -m experiments.quality_validation
+python -m experiments.evaluation
 ```
-The bundled dataset has 30 synthetic document images with known projected corner annotations (six scenarios). It is reproducible, NOT a real-world camera benchmark. Baseline: fixed 5×5 Gaussian/Canny 50–150 and first suitable contour. Improved: gradient-based thresholds, morphological and threshold masks, scored geometry. Both use the same detection resolution and robust corner ordering. Success is polygon IoU ≥ 0.80. Timing is median of three runs per image, then summarized across images; it excludes enhancement, UI and PDF. Use actual camera photographs for a separate experiment: put them in a directory with annotations.json containing an array of records with image (relative filename), scenario, corners (four labeled pixel coordinates). Run `python -m experiments.evaluation --dataset path --output path`. Do not present synthetic results as real photographs.
+The included 30 labeled synthetic samples cover normal, perspective, shadow, clutter, low contrast and rotation. The original benchmark is retained as a 2.0 comparison; quality_validation evaluates 3.1 detection using those samples at three resolutions (900×720, 1800×1440, 3600×2880). The larger images are upscaled copies, not independent camera photos. Synthetic results are not evidence of physical camera performance. See documentation/VALIDATION_3_1.md for the latest verification and limitations; the 3.0 validation is retained for historical comparison.
 
-## Architecture
-- scanner/pipeline.py: reusable analysis and full-resolution rectification.
-- scanner/contour_detection.py: cyclic corner ordering, masks and heuristic scoring.
-- scanner/enhancement.py: seven modes including color, shadow correction and automatic enhancement.
-- scanner/pdf_export.py, scanner/ocr.py: image PDF, OCR and searchable PDF.
-- ui/: scanner, scans, experiments and about pages.
-- experiments/: reproducible test data, metrics, CSV and comparison chart.
-- tests/: automated algorithm, PDF, OCR and UI workflow checks.
-
-## Limitations
-Manual corner control uses four pairs of sliders (not draggable handles). Automatic boundary score is not a calibrated probability. Homography assumes flat paper and cannot recover obscured or curved content. Auto-enhance is a heuristic for printed text and may erase fine detail; use color or grayscale mode for photos/art. Real-camera accuracy and physical mobile-device camera behavior require separate testing. See documentation/references.md for algorithm and library sources.
+## Physical phone acceptance check
+1. Capture a printed text page with the rear camera in bright light; confirm the displayed pixel dimensions and download the untouched original.
+2. Capture a second page in uneven light at an oblique angle. Verify warnings, adjust a corner and both ends of an edge, rotate the page, and set automatic enhancement.
+3. Add another image, reorder pages, process all, compare the corrected/processed previews, and export the chosen pages as high-quality PDF and PNG ZIP. Check page order, readability, and output dimensions.
+4. Repeat in portrait/landscape; check device-specific camera and fullscreen permissions. The fallback on LAN HTTP is native photo capture or normal phone camera + upload.

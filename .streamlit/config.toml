@@ -5,6 +5,7 @@ secondaryBackgroundColor="#EAF0F5"
 textColor="#162B38"
 font="sans serif"
 [server]
-maxUploadSize=30
+maxUploadSize=100
+maxMessageSize=200
 [browser]
 gatherUsageStats = false

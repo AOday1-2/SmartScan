@@ -1,11 +1,10 @@
 [theme]
-primaryColor="#087F73"
-backgroundColor="#F7F9FC"
-secondaryBackgroundColor="#EAF0F5"
-textColor="#162B38"
+primaryColor="#087E78"
 font="sans serif"
 [server]
 maxUploadSize=100
 maxMessageSize=200
 [browser]
-gatherUsageStats = false
+gatherUsageStats=false
+[client]
+showErrorDetails="none"

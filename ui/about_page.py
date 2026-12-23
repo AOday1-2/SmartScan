@@ -1,14 +1,11 @@
+from pathlib import Path
 import streamlit as st
 
+@st.dialog("About SmartScan")
 def render():
-    st.subheader("About SmartScan")
-    st.write("SmartScan 3.1 transforms document photos into clear, flat scans and multi-page PDFs using classical computer vision.")
-    st.markdown("""
-**Pipeline:** RGB → grayscale → Gaussian blur → Canny → morphological masks → candidate quadrilaterals → homography → enhancement → export.
-
-Detection runs on a reduced-size image; perspective correction uses the original resolution. The detector's score is heuristic, not a calibrated probability.
-
-**Libraries:** Python, OpenCV, NumPy, Streamlit, Pillow, ReportLab, pypdf and optional Tesseract.
-
-**Limitations:** Folded or curved paper cannot be flattened accurately with one homography. Strong glare, occluded corners and similar rectangular objects can confuse detection. OCR accuracy depends on the image and installed languages. Page originals, crop coordinates, enhancement settings and outputs are kept in session memory, not a permanent database. Use native camera capture for the highest device-supported still resolution. Text orientation uses EXIF and optional local OCR.
-""")
+    st.write("**SmartScan 4.0**")
+    st.caption("Capture, edit and save documents with local computer vision.")
+    st.write("Built with Python, Streamlit, OpenCV, NumPy and ReportLab. OCR uses optional local Tesseract.")
+    st.write("Original photos and edited scans are stored on the machine running SmartScan. This is a single-user application, not a shared cloud service.")
+    refs=Path(__file__).resolve().parents[1]/"documentation/references.md"
+    st.download_button("Academic references",refs.read_bytes(),"references.md","text/markdown")

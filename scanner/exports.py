@@ -21,12 +21,12 @@ def export_pdf(images,paper="A4",quality="High quality",margin=12):
         scale=min((pw-2*m)/p.width,(ph-2*m)/p.height)
         if scale<=0:raise ValueError("Page margin exceeds page size.")
         w,h=p.width*scale,p.height*scale
-        if quality=="Compressed":
-            # Only the explicit compressed mode resamples and JPEG encodes.
+        if quality in ("Standard","Compressed"):
+            # Standard retains original dimensions; compressed mode limits the image to 150 DPI.
             target=(max(1,round(w*150/72)),max(1,round(h*150/72)))
             from PIL import Image
-            p.thumbnail(target,Image.Resampling.LANCZOS)
-            enc=BytesIO();p.convert("RGB").save(enc,"JPEG",quality=82,optimize=True);enc.seek(0)
+            if quality=="Compressed": p.thumbnail(target,Image.Resampling.LANCZOS)
+            enc=BytesIO();p.convert("RGB").save(enc,"JPEG",quality=92 if quality=="Standard" else 82,optimize=True);enc.seek(0)
             reader=ImageReader(enc)
         else: reader=ImageReader(p)
         doc.drawImage(reader,(pw-w)/2,(ph-h)/2,width=w,height=h);doc.showPage()

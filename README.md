@@ -1,66 +1,93 @@
-# SmartScan 3.1 — full-resolution batch document scanner
+# SmartScan 4.0 — Scan. Edit. Save.
 
-Upgrade of the original Python/OpenCV/Streamlit academic project. It retains the original algorithm laboratory, previous experiments, regular PDF and local OCR features, and adds a new local JavaScript canvas editor, rear-camera workflow, and page workspace. No JavaScript build or CDN is needed.
+A local document scanner built with Python, Streamlit, OpenCV and NumPy. This redesign is based on SmartScan 3.1 and retains its original computer vision pipeline and academic experiments.
 
 ## Quick start (Windows)
-Extract the archive, open PowerShell in the SmartScan_3.1 folder:
+
+Extract the ZIP, open PowerShell in the extracted SmartScan_4.0 directory.
+
 ```powershell
-py -m venv venv
+py -3.12 -m venv venv
 .\venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
-If PowerShell blocks activation:
+
+If activation is blocked, run the environment's Python directly:
+
 ```powershell
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
 .\venv\Scripts\python.exe -m streamlit run app.py
 ```
-Use Python 3.11 or 3.12. On macOS/Linux use python3 and source venv/bin/activate. The app runs at http://localhost:8501.
+
+Open http://localhost:8501. Python 3.11 or 3.12 is recommended. On Linux/macOS, use `python3 -m venv venv`, then `source venv/bin/activate` and the same install/run commands.
+
+## Scan, edit, save
+
+1. **Scanner:** choose **Scan Document** for the camera, or **Upload Images** for multiple JPG, JPEG, PNG, WebP, HEIC or HEIF files. Press Add images. Sample images are available from the collapsed sample section.
+2. **Crop:** the boundaries are detected automatically. Drag four corners or edges to fit the paper. A magnifier appears while dragging. Reset, full-image crop, rotation, auto crop and fullscreen are available. Add another page; tap thumbnails to change pages, drag reorder handles to change page order, or use the accessible Move left/right controls in Page order & actions.
+3. **Enhance:** Auto Enhance is the default. Tap one of seven filter previews. Toggle Before & after. Expand Advanced Adjustments if needed for brightness, contrast, sharpness, noise reduction, rotation and text orientation. Filters are per page; selecting a filter resets tone adjustments to its defaults.
+4. **Review:** SmartScan processes the pages at original resolution. Check the final pages, name the document, then choose **Save** (local editable library) or **Export** (download).
+5. **My Documents:** saved documents can be searched, sorted, previewed in grid/list views, renamed, edited, deleted, or exported. Select multiple saved documents in Combine documents to create a new document in selection order. Finish/discard a current draft before editing another saved document.
+6. **Settings:** choose default filter, OCR orientation, export format, paper size and quality. Choose Light or Dark under Appearance. Changes to defaults apply to future pages/exports, not existing saved pages.
+
+## Export
+
+Choose PDF, JPG, PNG or ZIP. Multiple JPG/PNG pages are packaged in a ZIP. ZIP explicitly contains full-resolution lossless PNG pages in scan order. PDF supports Auto (native pixels at 300 DPI), A4 and Letter; margins and a page subset are optional under Advanced Export Settings. High PDF quality embeds original processed pixels losslessly; Standard uses high-quality native-size JPEG; Compressed resamples to at most 150 DPI and uses JPEG. High JPG is still lossy; choose PNG or High PDF when exact processed pixels matter. Compressed JPG/PNG limits the longest side to 1600 pixels. Standard PNG is lossless and full resolution. Prepare the file, then click Download. The exported file is a separate copy.
+
+## Local storage and privacy
+
+Saved documents (original encoded images, manual boundaries, scan settings and processed PNGs) are stored in a SQLite database at `~/.smartscan/documents.sqlite3`. Set `SMARTSCAN_DATA_DIR` to change the data directory. Settings are saved there too. The displayed file size is the original-plus-processed image bytes, not the estimated PDF size. Unsaved drafts live in Streamlit session memory and can be lost when the server or browser session closes. Back up the database while SmartScan is stopped.
+
+This is a **single-user** local tool. No authentication, per-user isolation, encryption at rest or cloud synchronization is implemented. Anyone who can access the running app may access saved documents. Do not expose it publicly. SQLite deletion removes app records, but is not a secure-erasure guarantee.
 
 ## Mobile & camera
-For local trusted Wi-Fi:
+
+For local trusted Wi-Fi, run:
+
 ```powershell
 python -m streamlit run app.py --server.address 0.0.0.0
 ipconfig
 ```
-Open http://YOUR-PC-IP:8501 on a phone. Permit the firewall only on trusted private networks, not the public internet. Streamlit does not provide access control here. The computer must stay on.
 
-For best camera quality, choose **Camera → Take high-resolution photo**. This opens the native file/camera picker with rear-camera preference (the browser/OS decides whether to honor it). It adds the original encoded photo on confirmation, without browser canvas resampling or JPEG re-encoding. A phone's own Camera app followed by multi-image Upload is another reliable way to use the original photographs. The camera page also supports a live rear-camera preference, requests the maximum available stream dimensions, attempts ImageCapture.takePhoto with maximum photo dimensions where supported, and falls back to PNG at the negotiated video size. Actual resolution depends on the camera/OS/browser; no app can guarantee maximum hardware resolution. Live camera requires HTTPS or localhost and browser permission; HTTP LAN use may need the native upload option. Do not disable browser security settings. HEIC/HEIF can be decoded at original resolution using the included pillow-heif dependency. Browser support for HEIC preview varies; if it cannot render the preview, confirm to decode it in the server workspace or use JPEG/PNG instead.
+Open http://YOUR-PC-IP:8501 on your phone. Permit the firewall only on a trusted private network. The host computer must stay on. Use **Take photo** for the native camera/file picker with rear-camera preference; the OS/browser decides whether to honor it. Confirm or retake. Original still image bytes are preserved. Live camera requests high available stream resolution, attempts ImageCapture where supported, and falls back to a frame capture. The actual available resolution is device-dependent. Live camera requires HTTPS or localhost and camera permissions; on plain HTTP LAN use native photo capture or your phone Camera app followed by Upload Images.
 
-Preview shows capture dimensions and a heuristic blur warning; confirm to add, or retake. The app additionally checks image brightness, contrast and blur before processing. Blur warnings are advisory and can misclassify low-texture blank paper. Missing information due to focus/motion blur cannot be recovered by sharpening.
+HEIC/HEIF decode is supported with pillow-heif; some browsers cannot preview HEIC before confirming. Blur warnings are heuristic and cannot recover missed focus. Fullscreen depends on browser/iframe permissions.
 
-## Workflow
-1. Upload multiple JPG/JPEG/PNG/WebP/HEIC/HEIF images, add samples, or capture consecutive photos. Press Add selected photos to import them.
-2. Tap a thumbnail. Drag its handle onto another thumbnail to reorder, or use Move left/right. Previous/Next also work.
-3. Adjust four corners by mouse/touch, or drag any boundary segment/square to translate an edge. The area outside is dimmed; the magnifier is based on the high-quality editing preview. Release to commit; Confirm crop is also available. The editor retains its canvas while the server acknowledges changes, and the four manually ordered points are used directly for the warp. Crossed or degenerate polygons are rejected.
-4. Use Reset boundary (automatic suggestion), Use full image, Rotate editor 90°, or Detect boundary again. Fullscreen is conditional on browser/iframe support. Exit fullscreen returns to the app.
-5. Automatic enhancement retains significant colors (e.g., stamps and highlights) and uses grayscale for near-monochrome images. Select enhancement mode, brightness, contrast, sharpness, denoising and rotation. Apply and process one page, or save settings for batch, then Process all pages. Each page retains its own settings. Editing a crop/settings marks its output stale until reprocessed. Errors are isolated to each page.
-6. Compare corrected and enhanced previews. Original appearance restores neutral color settings; Reset enhancements restores defaults. Download untouched original is available under Replace or remove page. Originals are never overwritten. Use Replace or Delete per page.
-7. My Scans: select pages, generate PDF or PNG ZIP in order. High quality uses lossless PDF image embedding; Compressed uses explicit JPEG compression at up to 150 DPI. Original dimensions uses the crop's pixel dimensions at 300 DPI without margins; A4 and Letter fit the image without resampling in high quality. Download individual full-resolution PNGs.
-8. Optional OCR: extract text from a single page or create searchable PDFs. Searchable PDFs use Tesseract's native page sizing at 300 DPI; regular image PDF paper/compression settings don't apply to searchable output.
+## OCR
 
-## Quality & architecture
-- scanner/quality.py: EXIF orientation, blur checks, higher-resolution detection preview with contrast retry, accepted normalized quadrilateral → original image pixel coordinates, full-resolution homography, local illumination estimate, edge-preserving denoising, tone/sharpness options, optional OCR text orientation.
-- scanner/session.py: raw encoded originals, independent page settings, normalized corners, signatures to avoid redundant processing, full-resolution lossless output bytes, page ordering.
-- scanner/exports.py: lossless PDF / explicit compression and ordered PNG archives.
-- ui/components/frontend: self-contained Streamlit v1 canvas, pointer events (mouse/touch), magnifier, camera capture and thumbnail drag reorder. Editing previews are JPEG for speed; the original source remains unmodified.
-- Existing scanner modules, OCR, experiment scripts and sample images remain.
-- 80 megapixel cap per uploaded photo, 100 MB per uploaded file, 100 megapixel warp limit. Very large batches consume server memory. Export before closing or restarting; state is not persistent across browser sessions.
-- Original color is exactly preserved after geometric correction with neutral brightness/contrast/sharpness/denoise; the other modes intentionally change pixels. Perspective correction cannot perfectly infer paper aspect or recover missing/occluded detail.
+Install Tesseract independently (https://github.com/tesseract-ocr/tesseract). Add it to PATH or set `$env:TESSERACT_CMD="C:\Program Files\Tesseract-OCR\tesseract.exe"`. Check `tesseract --list-langs`; install eng, osd and any other language packs. In Review or a saved document, expand Extract text (OCR). In export, Advanced Export Settings offers Searchable PDF (OCR); native dimensions at 300 DPI are used, so ordinary PDF page size and quality settings do not apply. OCR runs locally, and accuracy depends on source clarity and language packs.
 
-## OCR and orientation
-Install Tesseract separately (https://github.com/tesseract-ocr/tesseract). Windows: add the installation directory to PATH or set `$env:TESSERACT_CMD="C:\Program Files\Tesseract-OCR\tesseract.exe"`. Check `tesseract --list-langs`. Install eng, osd and additional language packs as needed. EXIF orientation always applies; optional text orientation only rotates when OSD reports a sufficiently confident result. Blank, handwritten or low-text documents may need manual rotation. English OCR tested; other language recognition requires installed packs and verification.
+## Architecture
 
-## Tests and experimental data
+- `app.py`: navigation and shared layout.
+- `ui/scanner_page.py`: scanner workflow, touch cropping, filters and review.
+- `ui/scans_page.py`: persistent document library UI.
+- `ui/settings_page.py`, `ui/export_dialog.py`: preferences, export and OCR.
+- `ui/components/frontend/`: JavaScript/HTML editor, camera, page and filter strips without external CDNs or Node build.
+- `scanner/library.py`: SQLite persistence; no external database dependency.
+- `scanner/quality.py`, `scanner/session.py`, `scanner/pipeline.py`: existing full-resolution warp and enhancements, independent page state, detection and signatures.
+- `scanner/exports.py`: native PDF and explicit quality modes.
+- `experiments/` and `documentation/`: original academic scripts, references, data and validation; not in the end-user navigation.
+
+## Tests
+
 ```powershell
 python -m unittest discover -s tests -v
 python -m experiments.quality_validation
 python -m experiments.evaluation
 ```
-The included 30 labeled synthetic samples cover normal, perspective, shadow, clutter, low contrast and rotation. The original benchmark is retained as a 2.0 comparison; quality_validation evaluates 3.1 detection using those samples at three resolutions (900×720, 1800×1440, 3600×2880). The larger images are upscaled copies, not independent camera photos. Synthetic results are not evidence of physical camera performance. See documentation/VALIDATION_3_1.md for the latest verification and limitations; the 3.0 validation is retained for historical comparison.
 
-## Physical phone acceptance check
-1. Capture a printed text page with the rear camera in bright light; confirm the displayed pixel dimensions and download the untouched original.
-2. Capture a second page in uneven light at an oblique angle. Verify warnings, adjust a corner and both ends of an edge, rotate the page, and set automatic enhancement.
-3. Add another image, reorder pages, process all, compare the corrected/processed previews, and export the chosen pages as high-quality PDF and PNG ZIP. Check page order, readability, and output dimensions.
-4. Repeat in portrait/landscape; check device-specific camera and fullscreen permissions. The fallback on LAN HTTP is native photo capture or normal phone camera + upload.
+The benchmark data/results from 3.1 remain unchanged. The 30 annotated images are synthetic; upscaled copies are not independent camera data. For browser tests, install `requirements-dev.txt`, install Playwright Chromium (`python -m playwright install chromium`), and start the app on port 8516 with an isolated `SMARTSCAN_DATA_DIR`. Then run `python tests/browser_smoke.py`. Set `CHROMIUM_PATH` if using a system Chromium executable or `SMARTSCAN_TEST_URL` to target a different local URL.
+
+See `documentation/VALIDATION_4_0.md` for the current test report. Previous validation documents remain for historical reference.
+
+## Device acceptance checklist
+
+- Try the native rear camera and live camera where supported; retake and add several pages.
+- On phone portrait/landscape, drag corners and edges; verify the magnifier, reorder pages, and check bottom navigation.
+- Try each visual filter, compare before/after and export a multi-page high-quality PDF.
+- Reopen saved scans after restarting. Confirm rename, combine, deletion, and original downloads.
+- Check Light and Dark appearance using SmartScan Settings.
+
+Limitations: flat documents are required for accurate homography; glare, hidden corners, curved pages and busy backgrounds can confuse detection. The app caps original photos at 80 megapixels and HTTP file uploads at 100 MB. Large batches may require substantial host memory. Browser-specific camera and fullscreen behavior must be validated on physical devices.
